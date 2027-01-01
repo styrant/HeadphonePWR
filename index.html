@@ -5,415 +5,599 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Headphone Power Calculator</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --page: #0f1117;
+      --card: #1e2330;
+      --well: #131720;
+      --line: #2d3548;       /* decorative dividers only */
+      --control: #6b7a99;    /* control borders, 3:1 or better on card and well */
+      --text: #e2e8f0;
+      --muted: #a3b1c9;
+      --placeholder: #8492ad;
+      --accent: #8fb0ff;
+      --accent-bg: #1e2d55;
+      --button: #3a5bd9;
+      --error: #ff9d9d;
+    }
+
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
 
     body {
       font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #0f1117;
-      color: #e2e8f0;
+      font-size: 1rem;
+      line-height: 1.5;
+      background: var(--page);
+      color: var(--text);
       min-height: 100vh;
       padding: 2rem 1rem;
     }
 
-    h1 { text-align: center; font-size: 1.7rem; font-weight: 700; color: #f8fafc; margin-bottom: 0.3rem; }
-    .subtitle { text-align: center; font-size: 0.85rem; color: #64748b; margin-bottom: 2rem; }
+    header { text-align: center; margin-bottom: 1.75rem; }
+    h1 { font-size: 1.7rem; font-weight: 700; line-height: 1.25; color: #f8fafc; margin-bottom: 0.3rem; text-wrap: balance; }
+    .subtitle { font-size: 0.95rem; color: var(--muted); text-wrap: balance; }
 
-    .container { max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+    .layout { max-width: 700px; margin: 0 auto; display: grid; gap: 1.25rem; }
+    form { display: grid; gap: 1.25rem; min-width: 0; }
 
-    .card { background: #1e2330; border: 1px solid #2d3548; border-radius: 14px; padding: 1.5rem; }
-    .card h2 { font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #7c8db5; margin-bottom: 1.1rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.4rem; min-width: 0; }
+    .card h2 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 0.9rem; }
 
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 500px) { .grid-2 { grid-template-columns: 1fr; } }
 
-    label { display: block; font-size: 0.78rem; color: #94a3b8; margin-bottom: 0.4rem; font-weight: 500; }
+    .field label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 0.35rem; }
+    .optional { color: var(--muted); font-weight: 400; }
 
-    input[type="number"], input[type="text"] {
-      width: 100%; background: #131720; border: 1px solid #2d3548; border-radius: 8px;
-      color: #e2e8f0; padding: 0.55rem 0.75rem; font-size: 0.92rem; outline: none; transition: border-color 0.2s;
+    /* 1rem text stops iOS zooming the page when a field is tapped */
+    input[type="number"], input[type="text"], select {
+      width: 100%; height: 2.75rem; background: var(--well); border: 1px solid var(--control); border-radius: 8px;
+      color: var(--text); padding: 0 0.75rem; font: inherit;
     }
-    input:focus { border-color: #4f7cff; }
+    input::placeholder { color: var(--placeholder); opacity: 1; }
+    input[aria-invalid="true"] { border-color: var(--error); }
 
-    .hint { font-size: 0.73rem; color: #4a5568; margin-top: 0.4rem; line-height: 1.5; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-    /* Sensitivity mode tabs */
-    .mode-tabs {
-      display: flex; background: #131720; border: 1px solid #2d3548;
-      border-radius: 9px; padding: 3px; margin-bottom: 1rem; gap: 3px;
+    .hint { font-size: 0.85rem; color: var(--muted); margin-top: 0.4rem; }
+    .error { font-size: 0.85rem; color: var(--error); margin-top: 0.4rem; }
+
+    /* Sensitivity type: native radios, so arrow keys work */
+    .modes {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+      background: var(--well); border: 1px solid var(--control); border-radius: 9px; padding: 3px; margin-bottom: 1rem;
     }
-    .mode-tab {
-      flex: 1; padding: 0.45rem 0.4rem; border-radius: 7px; border: none;
-      background: transparent; color: #64748b; font-size: 0.74rem; font-weight: 600;
-      cursor: pointer; transition: all 0.15s; text-align: center; line-height: 1.4;
+    .mode { position: relative; }
+    .mode input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .mode span { display: block; padding: 0.45rem 0.3rem; border-radius: 7px; text-align: center; font-size: 0.85rem; line-height: 1.35; color: var(--muted); }
+    .mode b { display: block; font-weight: 600; }
+    .mode input:hover + span { color: var(--text); }
+    .mode input:checked + span { background: var(--accent-bg); color: #a9c1ff; }
+    .mode input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .presets { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.8rem; }
+    .preset {
+      min-height: 2.25rem; background: var(--well); border: 1px solid var(--control); border-radius: 999px;
+      padding: 0 0.65rem; font: inherit; font-size: 0.85rem; color: var(--text); cursor: pointer; white-space: nowrap;
     }
-    .mode-tab.active { background: #1e2d55; color: #7aa0f7; }
-    @media (max-width: 420px) {
-      .mode-tab { font-size: 0.65rem; padding: 0.45rem 0.25rem; }
-      .mode-tab span { font-size: 0.9em; }
+    .preset:hover { border-color: var(--accent); }
+    .preset[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); color: #a9c1ff; }
+    @media (max-width: 939px), (pointer: coarse) { .preset { min-height: 2.75rem; } }
+
+    .actions { display: flex; gap: 0.6rem; }
+    .btn { height: 3rem; border-radius: 10px; padding: 0 1.4rem; font: inherit; font-weight: 600; cursor: pointer; }
+    .btn-primary { flex: 1; background: var(--button); border: 1px solid transparent; color: #fff; }
+    .btn-primary:hover { background: #4a6ae0; }
+    .btn-secondary { background: transparent; border: 1px solid var(--control); color: var(--text); }
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    summary { cursor: pointer; font-size: 0.88rem; color: var(--muted); padding: 0.5rem 0; }
+    summary:hover { color: var(--text); }
+    .field + details { margin-top: 0.6rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+    th { text-align: left; color: var(--muted); font-weight: 600; }
+    th, td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
+    tr:last-child > * { border-bottom: none; }
+
+    /* Results */
+    .results h2 { overflow-wrap: anywhere; }
+    .results h2:focus { outline: none; }
+    .answer { background: var(--well); border-radius: 10px; padding: 1.1rem 1.2rem; }
+    .answer-label { font-size: 0.9rem; color: var(--muted); }
+    .answer-power { font-size: 2.6rem; font-weight: 700; line-height: 1.15; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .answer-power small { font-size: 1rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+    .answer-pair { display: flex; flex-wrap: wrap; gap: 0.4rem 2rem; margin-top: 0.7rem; }
+    .answer-pair dt { font-size: 0.85rem; color: var(--muted); }
+    .answer-pair dd { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .message { margin-top: 0.9rem; font-size: 0.95rem; }
+    .minimum { margin-top: 1rem; }
+    .minimum caption { text-align: left; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.2rem; }
+    .minimum th, .minimum td { padding-left: 0; }
+    .minimum td { text-align: right; padding-right: 0; }
+    .results details { margin-top: 0.6rem; border-top: 1px solid var(--line); padding-top: 0.3rem; }
+
+    .workings h3 { font-size: 0.88rem; font-weight: 600; margin: 0.8rem 0 0.15rem; }
+    .workings h3:first-child { margin-top: 0.2rem; }
+    .workings p { font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.7; }
+    .workings strong { color: var(--text); font-weight: 600; }
+
+    .method-grid { display: grid; gap: 1.1rem 2.5rem; }
+    .method h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.15rem; }
+    .method p { font-size: 0.92rem; color: var(--muted); max-width: 68ch; }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    /* Wide screens: results stay beside the form, so the jump button isn't needed */
+    @media (min-width: 940px) {
+      .layout { max-width: 1080px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+      .results { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+      .method { grid-column: 1 / -1; }
+      .method-grid { grid-template-columns: 1fr 1fr; }
+      .btn-primary { display: none; }
     }
-
-    .sens-panel { display: none; }
-    .sens-panel.active { display: block; }
-
-    .boost-pills { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.6rem; align-items: center; }
-    .boost-pill {
-      background: #131720; border: 1px solid #2d3548; border-radius: 20px;
-      padding: 0.3rem 0.75rem; font-size: 0.78rem; color: #94a3b8;
-      cursor: pointer; transition: all 0.15s; white-space: nowrap;
-    }
-    .boost-pill:hover { border-color: #4f7cff; color: #7aa0f7; }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #3a5bd9, #5b7ff5); border: none; color: #fff;
-      border-radius: 10px; padding: 0.75rem 2rem; font-size: 1rem;
-      cursor: pointer; font-weight: 700; width: 100%; transition: opacity 0.2s;
-    }
-    .btn-primary:hover { opacity: 0.88; }
-
-    .btn-secondary {
-      background: #131720; border: 1px solid #2d3548; color: #94a3b8;
-      border-radius: 10px; padding: 0.75rem 1.4rem; font-size: 0.95rem;
-      cursor: pointer; font-weight: 600; transition: all 0.15s;
-    }
-    .btn-secondary:hover { background: #1a2030; color: #cbd5e1; border-color: #475569; }
-
-    .results-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-bottom: 1rem; }
-    @media (max-width: 500px) { .results-grid { grid-template-columns: 1fr 1fr; } }
-
-    .result-box { background: #131720; border: 1px solid #2d3548; border-radius: 10px; padding: 0.9rem 0.7rem; text-align: center; }
-    .result-box .val { font-size: 1.3rem; font-weight: 800; color: #7aa0f7; line-height: 1.1; }
-    .result-box .rlabel { font-size: 0.65rem; color: #64748b; margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 0.05em; }
-
-    /* step-through workings */
-    .workings {
-      background: #131720; border-radius: 10px; padding: 1rem 1.1rem;
-      font-size: 0.83rem; line-height: 2; color: #cbd5e1; font-family: 'Courier New', monospace;
-      margin-bottom: 0.8rem; border: 1px solid #2d3548;
-    }
-    .workings .step-label { color: #64748b; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-top: 0.6rem; font-family: 'Segoe UI', sans-serif; }
-    .workings .step-label:first-child { margin-top: 0; }
-    .workings .eq { color: #e2e8f0; display: block; }
-    .workings .eq.indent { padding-left: 1.5rem; color: #64748b; font-size: 0.9em; display: block; }
-    .workings .result { color: #4ade80; font-weight: 700; font-size: 1.05em; }
-    .workings .note { color: #64748b; font-size: 0.75rem; font-family: 'Segoe UI', sans-serif; }
-
-    .verdict-box {
-      background: #131720; border-left: 3px solid #4f7cff; border-radius: 10px;
-      padding: 0.9rem 1rem; font-size: 0.86rem; line-height: 1.7; color: #cbd5e1;
-    }
-
-    .hidden { display: none; }
-    hr { border: none; border-top: 1px solid #2d3548; margin: 1rem 0; }
-
-    details summary { cursor: pointer; font-size: 0.78rem; color: #64748b; margin-top: 0.8rem; user-select: none; }
-    details summary:hover { color: #94a3b8; }
-    .ref-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 0.5rem; }
-    .ref-table th { text-align: left; color: #64748b; font-weight: 600; padding: 0.3rem 0.5rem; border-bottom: 1px solid #2d3548; }
-    .ref-table td { padding: 0.35rem 0.5rem; color: #94a3b8; border-bottom: 1px solid #1a2030; }
-    .ref-table td:last-child { color: #7aa0f7; font-weight: 700; }
   </style>
 </head>
 <body>
-<div class="container">
 
-  <div>
-    <h1>🎧 Headphone Power Calculator</h1>
-    <p class="subtitle">Calculate power requirements for any headphone with optional EQ boost</p>
-  </div>
+<header>
+  <h1><span aria-hidden="true">🎧</span> Headphone Power Calculator</h1>
+  <p class="subtitle">Find the amp power, voltage and current your headphones need, with or without EQ</p>
+</header>
 
-  <!-- HEADPHONE NAME (optional) -->
-  <div class="card" style="padding:1rem 1.5rem;">
-    <label style="margin-bottom:0.3rem;">Headphone Name <span style="color:#4a5568;font-weight:400;">(optional)</span></label>
-    <input type="text" id="hpName" placeholder="e.g. Hifiman Ananda Nano" />
-  </div>
+<main class="layout">
 
-  <!-- SENSITIVITY -->
-  <div class="card">
-    <h2>Step 1 — Sensitivity</h2>
+  <form id="form" novalidate autocomplete="off">
 
-    <div class="mode-tabs">
-      <button class="mode-tab active" onclick="setMode('mv94')">
-        Measured<br><span style="font-weight:400;">mV @ 94 dB SPL</span>
-      </button>
-      <button class="mode-tab" onclick="setMode('dbmw')">
-        Brand Spec<br><span style="font-weight:400;">dB / mW</span>
-      </button>
-      <button class="mode-tab" onclick="setMode('dbv')">
-        Brand Spec<br><span style="font-weight:400;">dB / V</span>
-      </button>
+    <div class="card field">
+      <label for="hpName">Headphone name <span class="optional">(optional)</span></label>
+      <input type="text" id="hpName" placeholder="e.g. Hifiman Ananda Nano" />
     </div>
 
-    <!-- mV @ 94dB -->
-    <div class="sens-panel active" id="panel-mv94">
-      <label>mV required for 94 dB SPL <span style="color:#4a5568;">(from ASR or other measured source)</span></label>
-      <input type="number" id="sens_mv94" placeholder="e.g. 149" min="1" step="any" />
-      <p class="hint">Most reliable. From AudioScienceReview's sensitivity chart. Lower mV = more sensitive.</p>
-    </div>
+    <!-- SENSITIVITY -->
+    <section class="card">
+      <h2>1. Sensitivity</h2>
 
-    <!-- dB/mW -->
-    <div class="sens-panel" id="panel-dbmw">
-      <label>Sensitivity (dB / mW) <span style="color:#4a5568;">(manufacturer)</span></label>
-      <input type="number" id="sens_dbmw" placeholder="e.g. 94" min="50" step="any" />
-      <p class="hint">e.g. "94 dB/mW". The reference is 1mW — voltage for that 1mW depends on impedance, so always pair with the correct impedance figure below.</p>
-    </div>
-
-    <!-- dB/V -->
-    <div class="sens-panel" id="panel-dbv">
-      <label>Sensitivity (dB / 1V) <span style="color:#4a5568;">(manufacturer)</span></label>
-      <input type="number" id="sens_dbv" placeholder="e.g. 91" min="50" step="any" />
-      <p class="hint">Used by some brands (e.g. Audeze). Fixed 1V reference regardless of impedance.</p>
-    </div>
-  </div>
-
-  <!-- IMPEDANCE -->
-  <div class="card">
-    <h2>Step 2 — Impedance</h2>
-    <div class="grid-2">
-      <div>
-        <label>Impedance for power calculation (Ω)</label>
-        <input type="number" id="impedance" placeholder="e.g. 14" min="1" step="any" />
-        <p class="hint">Use the lowest impedance between the listed spec and the ASR measurement — it gives the higher (safer) power figure.</p>
+      <div class="modes" role="radiogroup" aria-label="Sensitivity type">
+        <label class="mode"><input type="radio" name="mode" value="mv94" checked /><span><b>Measured</b>mV at 94 dB</span></label>
+        <label class="mode"><input type="radio" name="mode" value="dbmw" /><span><b>Brand spec</b>dB/mW</span></label>
+        <label class="mode"><input type="radio" name="mode" value="dbv" /><span><b>Brand spec</b>dB/V</span></label>
       </div>
-      <div>
-        <label>Target SPL (dB)</label>
-        <input type="number" id="targetSPL" placeholder="e.g. 110" min="80" max="130" step="any" />
-        <p class="hint">110 dB SPL is the standard reference for transient headroom calculations.</p>
+
+      <div class="field" data-mode="mv94">
+        <label for="sens_mv94">Millivolts needed for 94 dB SPL</label>
+        <input type="number" inputmode="decimal" id="sens_mv94" placeholder="e.g. 149" min="0.1" max="10000" step="any" aria-describedby="sens_mv94_hint sens_mv94_error" />
+        <p class="error" id="sens_mv94_error" hidden></p>
+        <p class="hint" id="sens_mv94_hint">The most reliable option. Use the sensitivity chart from AudioScienceReview (ASR) or another measured source. Lower mV means more sensitive.</p>
       </div>
+
+      <div class="field" data-mode="dbmw" hidden>
+        <label for="sens_dbmw">Sensitivity (dB/mW)</label>
+        <input type="number" inputmode="decimal" id="sens_dbmw" placeholder="e.g. 94" min="60" max="160" step="any" aria-describedby="sens_dbmw_hint sens_dbmw_error" />
+        <p class="error" id="sens_dbmw_error" hidden></p>
+        <p class="hint" id="sens_dbmw_hint">Loudness from 1 milliwatt. Audeze uses this, for example "103 dB/1mW".</p>
+      </div>
+
+      <div class="field" data-mode="dbv" hidden>
+        <label for="sens_dbv">Sensitivity (dB/V)</label>
+        <input type="number" inputmode="decimal" id="sens_dbv" placeholder="e.g. 110" min="60" max="160" step="any" aria-describedby="sens_dbv_hint sens_dbv_error" />
+        <p class="error" id="sens_dbv_error" hidden></p>
+        <p class="hint" id="sens_dbv_hint">Loudness from 1 volt. Sennheiser uses this, for example "110 dB (1 kHz / 1 Vrms)". Check the unit: mixing up dB/V and dB/mW can put the result off by 50 times.</p>
+      </div>
+    </section>
+
+    <!-- IMPEDANCE -->
+    <section class="card">
+      <h2>2. Impedance</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="impedance">Rated impedance (Ω)</label>
+          <input type="number" inputmode="decimal" id="impedance" placeholder="e.g. 14" min="1" max="10000" step="any" aria-describedby="impedance_hint impedance_error" />
+          <p class="error" id="impedance_error" hidden></p>
+          <p class="hint" id="impedance_hint">From the spec sheet.</p>
+        </div>
+        <div class="field">
+          <label for="impLow">Lowest measured (Ω) <span class="optional">(optional)</span></label>
+          <input type="number" inputmode="decimal" id="impLow" placeholder="e.g. 13" min="1" max="10000" step="any" aria-describedby="impLow_hint impLow_error" />
+          <p class="error" id="impLow_error" hidden></p>
+          <p class="hint" id="impLow_hint">From a review. Power and current use whichever figure is lower, which is the safer choice.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TARGET -->
+    <section class="card">
+      <h2>3. Loudness target</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="targetSPL">Target peak level (dB SPL)</label>
+          <input type="number" inputmode="decimal" id="targetSPL" value="110" min="60" max="130" step="any" aria-describedby="targetSPL_hint targetSPL_error" />
+          <p class="error" id="targetSPL_error" hidden></p>
+          <p class="hint" id="targetSPL_hint">110 dB is a common target for brief musical peaks. It is not a listening level: sustained sound that loud can damage hearing within minutes.</p>
+        </div>
+        <div class="field">
+          <label for="headroom">Extra headroom</label>
+          <select id="headroom" aria-describedby="headroom_hint">
+            <option value="1">None</option>
+            <option value="2">×2 power (+3 dB)</option>
+            <option value="3" selected>×3 power (+4.8 dB)</option>
+            <option value="4">×4 power (+6 dB)</option>
+          </select>
+          <p class="hint" id="headroom_hint">Spare power on top of the target. ×3 is a rule of thumb, not a standard.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- EQ -->
+    <section class="card">
+      <h2>4. EQ boost <span class="optional">(optional)</span></h2>
+      <div class="field">
+        <label for="maxBoost">Highest point of your EQ curve (dB)</label>
+        <input type="number" inputmode="decimal" id="maxBoost" placeholder="0" min="0" max="30" step="any" aria-describedby="maxBoost_hint maxBoost_error" />
+        <div class="presets" role="group" aria-label="Common EQ boosts">
+          <button type="button" class="preset" data-boost="0">No EQ</button>
+          <button type="button" class="preset" data-boost="3">+3 dB (×2.00)</button>
+          <button type="button" class="preset" data-boost="4.5">+4.5 dB (×2.82)</button>
+          <button type="button" class="preset" data-boost="6">+6 dB (×3.98)</button>
+          <button type="button" class="preset" data-boost="10">+10 dB (×10.0)</button>
+        </div>
+        <p class="error" id="maxBoost_error" hidden></p>
+        <p class="hint" id="maxBoost_hint">Use the combined curve, before any preamp cut. Overlapping filters add up: +5 dB and +4 dB at the same frequency make +9 dB.</p>
+      </div>
+
+      <details>
+        <summary>How much power each boost needs</summary>
+        <table>
+          <thead><tr><th scope="col">Boost</th><th scope="col">Power</th><th scope="col">64 mW becomes</th></tr></thead>
+          <tbody>
+            <tr><td>+3 dB</td><td>×2.00</td><td>128 mW</td></tr>
+            <tr><td>+4.5 dB</td><td>×2.82</td><td>180 mW</td></tr>
+            <tr><td>+5 dB</td><td>×3.16</td><td>202 mW</td></tr>
+            <tr><td>+6 dB</td><td>×3.98</td><td>255 mW</td></tr>
+            <tr><td>+7 dB</td><td>×5.01</td><td>321 mW</td></tr>
+            <tr><td>+10 dB</td><td>×10.0</td><td>640 mW</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">See results</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
     </div>
-  </div>
-
-  <!-- EQ -->
-  <div class="card">
-    <h2>Step 3 — EQ Boost</h2>
-    <label>Largest single EQ boost (dB) — enter 0 or leave blank for no EQ</label>
-    <input type="number" id="maxBoost" placeholder="e.g. 4.5" min="0" max="20" step="any" />
-    <p class="hint">Only the single largest positive gain filter matters — it sets the worst-case power multiplier.</p>
-
-    <div class="boost-pills">
-      <span style="font-size:0.72rem;color:#4a5568;">Quick set:</span>
-      <span class="boost-pill" onclick="setBoost(0)">No EQ (×1)</span>
-      <span class="boost-pill" onclick="setBoost(3)">+3 dB (×2)</span>
-      <span class="boost-pill" onclick="setBoost(4.5)">+4.5 dB (×2.82)</span>
-      <span class="boost-pill" onclick="setBoost(6)">+6 dB (×4)</span>
-      <span class="boost-pill" onclick="setBoost(10)">+10 dB (×10)</span>
-    </div>
-
-    <details>
-      <summary>▸ dB boost → power multiplier reference  (formula: 10^(dB÷10))</summary>
-      <table class="ref-table">
-        <thead><tr><th>Boost</th><th>Multiplier</th><th>Example: 64 mW base</th></tr></thead>
-        <tbody>
-          <tr><td>+3 dB</td><td>×2.00</td><td>128 mW</td></tr>
-          <tr><td>+4.5 dB</td><td>×2.82</td><td>180 mW</td></tr>
-          <tr><td>+5 dB</td><td>×3.16</td><td>202 mW</td></tr>
-          <tr><td>+6 dB</td><td>×4.00</td><td>256 mW</td></tr>
-          <tr><td>+7 dB</td><td>×5.01</td><td>321 mW</td></tr>
-          <tr><td>+10 dB</td><td>×10.0</td><td>640 mW</td></tr>
-        </tbody>
-      </table>
-    </details>
-  </div>
-
-  <div style="display:flex; gap:0.6rem;">
-    <button class="btn-primary" onclick="calculate()" style="flex:1;">Calculate</button>
-    <button class="btn-secondary" onclick="resetForm()">Reset</button>
-  </div>
+  </form>
 
   <!-- RESULTS -->
-  <div class="card hidden" id="resultsCard">
-    <h2>Results <span id="hpNameLabel" style="color:#7aa0f7;font-weight:700;text-transform:none;letter-spacing:0;font-size:0.9rem;"></span></h2>
+  <section class="card results" id="results" aria-labelledby="resultsTitle">
+    <h2 id="resultsTitle" tabindex="-1">Results</h2>
 
-    <div class="results-grid">
-      <div class="result-box">
-        <div class="val" id="r_mw94">—</div>
-        <div class="rlabel">mW @ 94 dB SPL</div>
-      </div>
-      <div class="result-box">
-        <div class="val" id="r_powerratio">—</div>
-        <div class="rlabel">Power Ratio (×)</div>
-      </div>
-      <div class="result-box">
-        <div class="val" id="r_base">—</div>
-        <div class="rlabel">Base Power @ Target SPL</div>
-      </div>
-      <div class="result-box">
-        <div class="val" id="r_eqmult">—</div>
-        <div class="rlabel">EQ Multiplier</div>
-      </div>
-      <div class="result-box">
-        <div class="val" id="r_eq">—</div>
-        <div class="rlabel">Power w/ EQ</div>
-      </div>
-      <div class="result-box">
-        <div class="val" id="r_rec">—</div>
-        <div class="rlabel">Recommended Amp (3× Headroom)</div>
-      </div>
+    <div class="answer">
+      <p class="answer-label">Recommended amp power</p>
+      <p class="answer-power"><span id="recPower">–</span> <small id="recLoad"></small></p>
+      <dl class="answer-pair">
+        <div><dt>Voltage (RMS)</dt><dd id="recVolts">–</dd></div>
+        <div><dt>Current (RMS)</dt><dd id="recAmps">–</dd></div>
+      </dl>
     </div>
 
-    <!-- Step-through workings -->
-    <div class="workings" id="workings"></div>
+    <p class="message" id="message"></p>
 
-    <div class="verdict-box" id="verdict"></div>
-  </div>
-
-  <!-- Method note -->
-  <div class="card">
-    <h2>Calculation Steps</h2>
-    <div style="font-size:0.82rem;color:#94a3b8;line-height:1.8;">
-      <strong style="color:#e2e8f0;">1. Get mW at sensitivity SPL</strong><br>
-      Convert sensitivity to a power value at the reference SPL. For measured mV @ 94 dB SPL: P = V² ÷ R. For dB/mW: 1 mW by definition. For dB/V: P = 1 ÷ R.<br><br>
-      <strong style="color:#e2e8f0;">2. Scale to target SPL (power ratio)</strong><br>
-      Power ratio = 10^((targetSPL − sensitivitySPL) ÷ 10)<br>
-      Base power at target SPL = baseline mW × power ratio<br><br>
-      <strong style="color:#e2e8f0;">3. Apply EQ multiplier</strong><br>
-      EQ multiplier = 10^(boost_dB ÷ 10)<br>
-      Final power = base power × EQ multiplier<br><br>
-      <strong style="color:#e2e8f0;">Why measured sensitivity is preferred</strong><br>
-      Manufacturer dB/mW figures often overstate efficiency. A measured mV value from an independent source (e.g. ASR) reflects the headphone's actual voltage requirement to reach 94 dB SPL, leading to a more realistic power figure.
+    <div id="detail" hidden>
+      <table class="minimum">
+        <caption>Minimum, without extra headroom</caption>
+        <tbody>
+          <tr><th scope="row">Power</th><td id="minPower"></td></tr>
+          <tr><th scope="row">Voltage (RMS)</th><td id="minVolts"></td></tr>
+          <tr><th scope="row">Current (RMS)</th><td id="minAmps"></td></tr>
+        </tbody>
+      </table>
+      <p class="hint">If an amp is rated at a different impedance, check that it can supply both the recommended voltage and current.</p>
+      <details>
+        <summary>Show the workings</summary>
+        <div class="workings" id="workings"></div>
+      </details>
     </div>
-  </div>
 
-</div>
+    <p class="sr-only" role="status" id="status"></p>
+  </section>
+
+  <!-- METHOD -->
+  <section class="card method">
+    <h2>How it works</h2>
+    <div class="method-grid">
+      <div>
+        <h3>Power at the rated sensitivity</h3>
+        <p>Measured mV at 94 dB: mW = V² ÷ Ω × 1000. For dB/V, V is 1 volt. For dB/mW, the power is 1 mW into the rated impedance, which sets the voltage. If you add a lower measured impedance, that same voltage draws more power.</p>
+      </div>
+      <div>
+        <h3>Scale to the target level</h3>
+        <p>Power ratio = 10^((target SPL − sensitivity SPL) ÷ 10). Every 10 dB louder takes 10 times the power.</p>
+      </div>
+      <div>
+        <h3>Add EQ and headroom</h3>
+        <p>EQ multiplier = 10^(boost in dB ÷ 10). This is the worst case, where a full-level peak lands on the boosted frequency. Extra headroom then multiplies the power again.</p>
+      </div>
+      <div>
+        <h3>Why measured sensitivity is preferred</h3>
+        <p>Manufacturer dB/mW figures often overstate efficiency. A measured mV value from an independent source such as ASR reflects the voltage the headphone actually needs to reach 94 dB SPL, so the power figure is more realistic.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
 
 <script>
-  let currentMode = 'mv94';
+  const $ = id => document.getElementById(id);
+  const form = $('form');
 
-  function setMode(mode) {
-    currentMode = mode;
-    ['mv94','dbmw','dbv'].forEach((m, i) => {
-      document.querySelectorAll('.mode-tab')[i].classList.toggle('active', m === mode);
-    });
-    document.querySelectorAll('.sens-panel').forEach(p => p.classList.remove('active'));
-    document.getElementById('panel-' + mode).classList.add('active');
+  /* ---------- Maths (no DOM access) ---------- */
+
+  // sens: mV at 94 dB SPL, dB/mW or dB/V depending on mode.
+  // rated and low are impedances in ohms; either may be null, but dB/mW needs rated.
+  function computePower({ mode, sens, rated, low, target, boost, headroom }) {
+    const load = Math.min(rated ?? Infinity, low ?? Infinity);
+
+    // Voltage that produces refSPL. For dB/mW it comes from the rated impedance,
+    // because that is the load the manufacturer's 1 mW was specified into.
+    let refSPL, refVolts;
+    if (mode === 'mv94')      { refSPL = 94;   refVolts = sens / 1000; }
+    else if (mode === 'dbv')  { refSPL = sens; refVolts = 1; }
+    else                      { refSPL = sens; refVolts = Math.sqrt(0.001 * rated); }
+
+    const refMw  = refVolts * refVolts / load * 1000;
+    const diff   = target - refSPL;
+    const ratio  = Math.pow(10, diff / 10);
+    const baseMw = refMw * ratio;
+    const eqMult = Math.pow(10, boost / 10);
+
+    const atPower = mw => {
+      const volts = Math.sqrt(mw / 1000 * load);
+      return { mw, volts, amps: volts / load };
+    };
+    const min = atPower(baseMw * eqMult);
+    const rec = atPower(min.mw * headroom);
+
+    return { load, refSPL, refVolts, refMw, diff, ratio, baseMw, eqMult, min, rec };
   }
 
-  function setBoost(val) { document.getElementById('maxBoost').value = val; }
+  /* ---------- Number formatting ---------- */
 
-  function resetForm() {
-    ['sens_mv94','sens_dbmw','sens_dbv','impedance','targetSPL','maxBoost','hpName'].forEach(id => {
-      document.getElementById(id).value = '';
-    });
-    document.getElementById('resultsCard').classList.add('hidden');
-    setMode('mv94');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const formatters = {};
+  function sig(x, digits) {
+    formatters[digits] ??= new Intl.NumberFormat('en-US', { minimumSignificantDigits: digits, maximumSignificantDigits: digits });
+    return formatters[digits].format(x);
   }
 
-  function getSensBaseAndMv(imp) {
-    if (currentMode === 'mv94') {
-      const mv = parseFloat(document.getElementById('sens_mv94').value);
-      if (isNaN(mv) || isNaN(imp)) return null;
-      const mw = (mv/1000) * (mv/1000) / imp * 1000;
-      return { mw94: mw, mv94: mv, sensSPL: 94 };
+  // units: [smallest value that uses this unit, divisor, label], largest first.
+  // Round first, then pick the unit, so 999.9 mW becomes "1.00 W" and not "1,000 mW".
+  function withUnit(x, digits, units) {
+    const r = Number(x.toPrecision(digits));
+    const [, scale, unit] = units.find(([from]) => r >= from);
+    return sig(r / scale, digits) + ' ' + unit;
+  }
+  const fmtPower = (mw, d = 3)    => withUnit(mw, d, [[1000, 1000, 'W'], [0.01, 1, 'mW'], [0, 0.001, 'µW']]);
+  const fmtVolts = (v, d = 3)     => withUnit(v, d, [[1, 1, 'V'], [0, 0.001, 'mV']]);
+  const fmtAmps  = (a, d = 3)     => withUnit(a, d, [[1, 1, 'A'], [0, 0.001, 'mA']]);
+
+  // User-entered values and their differences: drop floating-point noise, use a real minus sign.
+  const plain = x => String(Number(x.toFixed(6))).replace('-', '−');
+
+  /* ---------- Reading and checking the form ---------- */
+
+  const SENS_IDS = { mv94: 'sens_mv94', dbmw: 'sens_dbmw', dbv: 'sens_dbv' };
+  const RULES = {
+    sens_mv94: { name: 'sensitivity', unit: ' mV' },
+    sens_dbmw: { name: 'sensitivity', unit: ' dB' },
+    sens_dbv:  { name: 'sensitivity', unit: ' dB' },
+    impedance: { name: 'rated impedance', unit: ' Ω' },
+    impLow:    { name: 'measured impedance', unit: ' Ω' },
+    targetSPL: { name: 'target level', unit: ' dB' },
+    maxBoost:  { name: 'EQ boost', unit: ' dB' },
+  };
+  const touched = new Set();   // fields whose errors may be shown
+
+  const getMode = () => form.elements.mode.value;
+
+  function readField(id) {
+    const el = $(id);
+    if (el.validity.badInput) return { value: null, error: 'Enter a number.' };
+    if (el.value.trim() === '') return { value: null };
+    const value = Number(el.value);
+    if (value < Number(el.min) || value > Number(el.max)) {
+      const error = id === 'maxBoost' && value < 0
+        ? 'Enter 0 or more. If your EQ only cuts, use 0.'
+        : `Enter a value from ${el.min} to ${Number(el.max).toLocaleString('en-US')}${RULES[id].unit}.`;
+      return { value: null, error };
     }
-    if (currentMode === 'dbmw') {
-      const dbmw = parseFloat(document.getElementById('sens_dbmw').value);
-      if (isNaN(dbmw)) return null;
-      const mv = Math.sqrt(0.001 * imp) * 1000;
-      return { mw94: 1.0, mv94: mv, sensSPL: dbmw };
-    }
-    if (currentMode === 'dbv') {
-      const dbv = parseFloat(document.getElementById('sens_dbv').value);
-      if (isNaN(dbv) || isNaN(imp)) return null;
-      const mw1v = (1 * 1) / imp * 1000;
-      return { mw94: mw1v, mv94: 1000, sensSPL: dbv };
-    }
-    return null;
+    return { value };
   }
 
-  function calculate() {
-    const imp    = parseFloat(document.getElementById('impedance').value);
-    const target = parseFloat(document.getElementById('targetSPL').value);
-    const boost  = parseFloat(document.getElementById('maxBoost').value) || 0;
-    const name   = document.getElementById('hpName').value.trim();
+  function readForm() {
+    const mode = getMode();
+    const sensId = SENS_IDS[mode];
+    const ids = [sensId, 'impedance', 'impLow', 'targetSPL', 'maxBoost'];
+    const fields = Object.fromEntries(ids.map(id => [id, readField(id)]));
 
-    if (isNaN(imp) || isNaN(target)) {
-      alert('Please fill in impedance and target SPL.'); return;
+    const required = [sensId, 'targetSPL'];
+    // In the voltage-based modes either impedance is enough on its own.
+    if (mode === 'dbmw' || fields.impLow.value === null) required.push('impedance');
+
+    for (const id of required) {
+      const f = fields[id];
+      if (f.value === null && !f.error) { f.missing = true; f.error = `Enter the ${RULES[id].name}.`; }
     }
+    return { mode, sensId, fields };
+  }
 
-    const sens = getSensBaseAndMv(imp);
-    if (!sens) { alert('Please fill in sensitivity.'); return; }
+  /* ---------- Rendering ---------- */
 
-    const { mw94, mv94, sensSPL } = sens;
-
-    // Step 1: power ratio from sensSPL to target
-    const dbDiff    = target - sensSPL;
-    const powerRatio = Math.pow(10, dbDiff / 10);
-
-    // Step 2: base power at target SPL
-    const baseMw = mw94 * powerRatio;
-
-    // Step 3: EQ multiplier
-    const eqBoost    = Math.max(0, boost);
-    const eqMult     = eqBoost > 0 ? Math.pow(10, eqBoost / 10) : 1;
-    const eqMw       = baseMw * eqMult;
-    const recMw      = eqMw * 3;
-
-    // Voltage and current at final power
-    const voltV   = Math.sqrt((eqMw / 1000) * imp);
-    const currentA = voltV / imp;
-
-    // Populate boxes
-    document.getElementById('r_mw94').textContent      = mw94.toFixed(3) + ' mW';
-    document.getElementById('r_powerratio').textContent = '×' + powerRatio.toFixed(2);
-    document.getElementById('r_base').textContent       = fmtMw(baseMw);
-    document.getElementById('r_eqmult').textContent     = eqBoost > 0 ? '×' + eqMult.toFixed(2) : '×1';
-    document.getElementById('r_eq').textContent         = fmtMw(eqMw);
-    document.getElementById('r_rec').textContent        = fmtMw(recMw);
-    document.getElementById('hpNameLabel').textContent  = name ? '— ' + name : '';
-
-    // Step-through workings
-    let w = '';
-    w += `<span class="step-label">Step 1 — mW at sensitivity SPL</span>`;
-    if (currentMode === 'mv94') {
-      w += `<span class="eq">P = (${mv94}mV)² ÷ ${imp}Ω = (${(mv94/1000).toFixed(3)}V)² ÷ ${imp} = <span class="result">${mw94.toFixed(3)} mW</span> @ ${sensSPL} dB SPL</span>`;
-    } else if (currentMode === 'dbmw') {
-      w += `<span class="eq">By definition: 1 mW → ${sensSPL} dB SPL → baseline = <span class="result">1.000 mW</span></span>`;
-    } else if (currentMode === 'dbv') {
-      w += `<span class="eq">1V into ${imp}Ω → P = 1² ÷ ${imp} × 1000 = <span class="result">${mw94.toFixed(3)} mW</span> @ ${sensSPL} dB SPL</span>`;
+  function showErrors(fields) {
+    for (const id of Object.keys(RULES)) {
+      const error = touched.has(id) && fields[id] ? fields[id].error : '';
+      $(id + '_error').textContent = error || '';
+      $(id + '_error').hidden = !error;
+      if (error) $(id).setAttribute('aria-invalid', 'true');
+      else $(id).removeAttribute('aria-invalid');
     }
+  }
 
-    w += `<span class="step-label">Step 2 — Scale to ${target} dB SPL (power ratio)</span>`;
-    w += `<span class="eq">dB difference = ${target} − ${sensSPL} = ${dbDiff} dB</span>`;
-    w += `<span class="eq">Power ratio = 10^(${dbDiff}/10) = 10^${(dbDiff/10).toFixed(2)}</span>`;
-    w += `<span class="eq indent"><span class="result">× ${powerRatio.toFixed(2)}</span></span>`;
-    w += `<span class="eq">Base power = ${mw94.toFixed(3)} mW × ${powerRatio.toFixed(2)}</span>`;
-    w += `<span class="eq indent"><span class="result">${fmtMw(baseMw)}</span></span>`;
+  function pendingMessage(fields) {
+    const list = Object.entries(fields).filter(([, f]) => f.error);
+    const invalid = list.find(([, f]) => !f.missing);
+    if (invalid) {
+      const name = RULES[invalid[0]].name;
+      return `Check the ${name}. ${invalid[1].error}`;
+    }
+    return `Enter the ${list.map(([id]) => RULES[id].name).join(' and ')} to see your result.`;
+  }
 
-    if (eqBoost > 0) {
-      w += `<span class="step-label">Step 3 — EQ multiplier (+${boost} dB boost)</span>`;
-      w += `<span class="eq">EQ multiplier = 10^(${eqBoost}/10)</span>`;
-      w += `<span class="eq indent"><span class="result">× ${eqMult.toFixed(2)}</span></span>`;
-      w += `<span class="eq">Power w/ EQ = ${fmtMw(baseMw)} × ${eqMult.toFixed(2)}</span>`;
-      w += `<span class="eq indent"><span class="result">${fmtMw(eqMw)}</span></span>`;
+  function renderWorkings(input, r) {
+    const { mode, sens, rated, target, boost, headroom } = input;
+    const P = mw => fmtPower(mw, 4), V = v => fmtVolts(v, 4), A = a => fmtAmps(a, 4);
+    const x = n => '×' + sig(n, 4);
+    const ohms = plain(r.load) + ' Ω';
+    const line = s => `<p>${s}</p>`;
+    const strong = s => `<strong>${s}</strong>`;
+    const voltsAmps = p =>
+      line(`√(${sig(p.mw / 1000, 4)} W × ${ohms}) = ${strong(V(p.volts))}`) +
+      line(`${sig(p.volts, 4)} V ÷ ${ohms} = ${strong(A(p.amps))}`);
+
+    let h = `<h3>Power at ${plain(r.refSPL)} dB SPL</h3>`;
+    if (mode === 'mv94') {
+      h += line(`(${plain(sens / 1000)} V)² ÷ ${ohms} × 1000 = ${strong(P(r.refMw))}`);
+    } else if (mode === 'dbv') {
+      h += line(`(1 V)² ÷ ${ohms} × 1000 = ${strong(P(r.refMw))}`);
+    } else if (r.load === rated) {
+      h += line(`${strong('1 mW')}, by definition of dB/mW`);
     } else {
-      w += `<span class="step-label">Step 3 — No EQ boost</span>`;
-      w += `<span class="eq">Multiplier = ×1</span>`;
-      w += `<span class="eq indent"><span class="result">${fmtMw(eqMw)}</span></span>`;
+      h += line(`1 mW into the rated ${plain(rated)} Ω: √(0.001 W × ${plain(rated)} Ω) = ${strong(V(r.refVolts))}`);
+      h += line(`Into ${ohms}: (${sig(r.refVolts, 4)} V)² ÷ ${ohms} × 1000 = ${strong(P(r.refMw))}`);
     }
 
-    w += `<span class="step-label">Voltage &amp; current at required power</span>`;
-    w += `<span class="eq">V = √(${fmtMw(eqMw)} × ${imp}Ω)</span>`;
-    w += `<span class="eq indent"><span class="result">${(voltV*1000).toFixed(0)} mV  (${voltV.toFixed(3)} V)</span></span>`;
-    w += `<span class="eq">I = V ÷ R = ${voltV.toFixed(3)} ÷ ${imp}</span>`;
-    w += `<span class="eq indent"><span class="result">${(currentA*1000).toFixed(1)} mA</span></span>`;
+    h += `<h3>Scale to ${plain(target)} dB SPL</h3>`;
+    h += line(`${plain(target)} − ${plain(r.refSPL)} = ${plain(r.diff)} dB`);
+    h += line(`10^(${plain(r.diff)} ÷ 10) = ${strong(x(r.ratio))}`);
+    h += line(`${P(r.refMw)} ${x(r.ratio)} = ${strong(P(r.baseMw))}`);
 
-    document.getElementById('workings').innerHTML = w;
+    h += `<h3>EQ boost</h3>`;
+    if (boost > 0) {
+      h += line(`10^(${plain(boost)} ÷ 10) = ${strong(x(r.eqMult))}`);
+      h += line(`${P(r.baseMw)} ${x(r.eqMult)} = ${strong(P(r.min.mw))}`);
+    } else {
+      h += line(`None, so the minimum stays at ${strong(P(r.min.mw))}`);
+    }
 
-    // Verdict
-    let v = `Minimum power to reach <strong>${target} dB SPL</strong>${eqBoost > 0 ? ` with +${eqBoost.toFixed(1)} dB EQ boost` : ''}: <strong>${fmtMw(eqMw)}</strong> into ${imp} Ω. `;
-    v += `This requires <strong>${(voltV*1000).toFixed(0)} mV / ${voltV.toFixed(3)} V</strong> and <strong>${(currentA*1000).toFixed(1)} mA</strong>. `;
-    v += `For safe transient headroom (3× rule), target an amp rated at <strong>${fmtMw(recMw)}</strong> or more into ${imp} Ω.`;
+    h += `<h3>Minimum voltage and current</h3>` + voltsAmps(r.min);
 
-    document.getElementById('verdict').innerHTML = v;
-    document.getElementById('resultsCard').classList.remove('hidden');
-    document.getElementById('resultsCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (headroom > 1) {
+      h += `<h3>Add ×${headroom} headroom</h3>`;
+      h += line(`${P(r.min.mw)} ×${headroom} = ${strong(P(r.rec.mw))}`);
+      h += voltsAmps(r.rec);
+    }
+    h += `<p class="hint">Shown to 4 digits. The calculation itself isn't rounded.</p>`;
+    $('workings').innerHTML = h;   // numbers only; the headphone name never goes through innerHTML
   }
 
-  function fmtMw(mw) {
-    if (mw >= 1000) return (mw / 1000).toFixed(2) + ' W';
-    if (mw >= 100)  return Math.round(mw) + ' mW';
-    return mw.toFixed(2) + ' mW';
+  let statusTimer;
+  function announce(text) {
+    clearTimeout(statusTimer);   // wait for a pause in typing
+    statusTimer = setTimeout(() => { $('status').textContent = text; }, 900);
   }
+
+  function render() {
+    const { mode, sensId, fields } = readForm();
+
+    form.querySelectorAll('[data-mode]').forEach(p => { p.hidden = p.dataset.mode !== mode; });
+    const boostNow = fields.maxBoost.error ? null : fields.maxBoost.value ?? 0;
+    form.querySelectorAll('.preset').forEach(b => {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.boost) === boostNow));
+    });
+    showErrors(fields);
+
+    const name = $('hpName').value.trim();
+    $('resultsTitle').textContent = name ? `Results for ${name}` : 'Results';
+
+    const ready = Object.values(fields).every(f => !f.error);
+    $('detail').hidden = !ready;
+
+    if (!ready) {
+      ['recPower', 'recVolts', 'recAmps'].forEach(id => { $(id).textContent = '–'; });
+      $('recLoad').textContent = '';
+      $('message').textContent = pendingMessage(fields);
+      announce('');
+      return false;
+    }
+
+    const input = {
+      mode,
+      sens: fields[sensId].value,
+      rated: fields.impedance.value,
+      low: fields.impLow.value,
+      target: fields.targetSPL.value,
+      boost: boostNow,
+      headroom: Number($('headroom').value),
+    };
+    const r = computePower(input);
+    const load = `into ${plain(r.load)} Ω`;
+
+    $('recPower').textContent = fmtPower(r.rec.mw);
+    $('recLoad').textContent  = load;
+    $('recVolts').textContent = fmtVolts(r.rec.volts);
+    $('recAmps').textContent  = fmtAmps(r.rec.amps);
+    $('minPower').textContent = fmtPower(r.min.mw);
+    $('minVolts').textContent = fmtVolts(r.min.volts);
+    $('minAmps').textContent  = fmtAmps(r.min.amps);
+
+    $('message').textContent =
+      `Covers ${plain(input.target)} dB SPL peaks` +
+      (input.boost > 0 ? ` with a +${plain(input.boost)} dB EQ boost` : '') +
+      (input.headroom > 1 ? `, plus ×${input.headroom} power headroom.` : ', with no extra headroom.');
+
+    renderWorkings(input, r);
+    announce(`Recommended amp: ${fmtPower(r.rec.mw)} ${load}, ${fmtVolts(r.rec.volts)}, ${fmtAmps(r.rec.amps)}.`);
+    return true;
+  }
+
+  /* ---------- Events ---------- */
+
+  // Update on every keystroke, but hold a field's error until the user leaves it.
+  form.addEventListener('input', e => { touched.delete(e.target.id); render(); });
+  form.addEventListener('focusout', e => {
+    const el = e.target;
+    // Showing an error moves what's below it, so wait if a button down there is being clicked.
+    if (e.relatedTarget?.closest('.btn')) return;
+    if (RULES[el.id] && (el.value !== '' || el.validity.badInput)) { touched.add(el.id); render(); }
+  });
+
+  form.addEventListener('click', e => {
+    const preset = e.target.closest('.preset');
+    if (!preset) return;
+    $('maxBoost').value = preset.dataset.boost;
+    touched.delete('maxBoost');
+    render();
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    Object.keys(RULES).forEach(id => touched.add(id));
+    if (!render()) { form.querySelector('[aria-invalid="true"]').focus(); return; }
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('resultsTitle').focus({ preventScroll: true });
+    $('results').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  });
+
+  // The reset event fires before the values clear, so render afterwards.
+  form.addEventListener('reset', () => setTimeout(() => {
+    touched.clear();
+    render();
+    $('hpName').focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }));
+
+  // Browsers can restore field values when returning to the page.
+  window.addEventListener('pageshow', render);
+  render();
 </script>
 </body>
 </html>
